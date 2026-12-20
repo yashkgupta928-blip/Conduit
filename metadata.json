@@ -1,0 +1,6 @@
+{
+  "name": "Conduit",
+  "description": "AI-powered automation workflow studio with real-time testing, multi-app integrations, error handling, execution logs, and dual cloud or local storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

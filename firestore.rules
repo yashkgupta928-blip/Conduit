@@ -1,0 +1,210 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Validation blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'planTier', 'runsThisMonth', 'monthKey', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'planTier', 'runsThisMonth', 'monthKey', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 320
+        && data.displayName is string && data.displayName.size() <= 160
+        && data.planTier in ['free', 'pro']
+        && data.runsThisMonth is number && data.runsThisMonth >= 0 && data.runsThisMonth <= 1000000
+        && data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^\\d{4}-\\d{2}$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Workflow
+    function isValidWorkflow(data, userId, workflowId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'description', 'nodes', 'edges', 'samplePayload', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'description', 'nodes', 'edges', 'samplePayload', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == workflowId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.description is string && data.description.size() <= 500
+        && data.nodes is list && data.nodes.size() <= 25
+        && (data.nodes.size() == 0 || data.nodes[0] is map)
+        && data.edges is list && data.edges.size() <= 60
+        && (data.edges.size() == 0 || data.edges[0] is map)
+        && data.samplePayload is map && data.samplePayload.size() <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Connection
+    function isValidConnection(data, userId, connectionId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'provider', 'label', 'baseUrl', 'secretKey', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'provider', 'label', 'baseUrl', 'secretKey', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == connectionId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.provider in ['http', 'github', 'notion', 'linear', 'slack', 'discord', 'email']
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.baseUrl is string && data.baseUrl.size() <= 500
+        && data.secretKey is string && data.secretKey.size() <= 2048
+        && data.notes is string && data.notes.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: ExecutionRun (immutable once created)
+    function isValidExecutionRun(data, userId, runId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workflowId', 'workflowName', 'status', 'triggerMode',
+          'durationMs', 'stepCount', 'failedStepCount', 'steps', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'workflowId', 'workflowName', 'status', 'triggerMode',
+          'durationMs', 'stepCount', 'failedStepCount', 'steps', 'createdAt'
+        ])
+        && data.id is string && data.id == runId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.workflowId is string && isValidId(data.workflowId)
+        && data.workflowName is string && data.workflowName.size() >= 1 && data.workflowName.size() <= 140
+        && data.status in ['running', 'succeeded', 'partial', 'failed']
+        && data.triggerMode in ['manual', 'sample_webhook', 'ai_test']
+        && data.durationMs is number && data.durationMs >= 0 && data.durationMs <= 3600000
+        && data.stepCount is number && data.stepCount >= 0 && data.stepCount <= 50
+        && data.failedStepCount is number && data.failedStepCount >= 0 && data.failedStepCount <= 50
+        && data.steps is list && data.steps.size() <= 30
+        && (data.steps.size() == 0 || data.steps[0] is map)
+        && data.createdAt is timestamp;
+    }
+
+    // User workspace profile (strict owner isolation; contains PII email)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['planTier', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['runsThisMonth', 'monthKey', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // Workflows subcollection
+      match /workflows/{workflowId} {
+        allow get: if isValidId(userId) && isValidId(workflowId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(workflowId)
+          && isOwner(userId)
+          && isValidWorkflow(incoming(), userId, workflowId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(workflowId)
+          && isOwner(userId)
+          && isValidWorkflow(incoming(), userId, workflowId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'description', 'nodes', 'edges', 'samplePayload', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidId(workflowId) && isOwner(userId);
+      }
+
+      // Connections subcollection (strictly private to owner)
+      match /connections/{connectionId} {
+        allow get: if isValidId(userId) && isValidId(connectionId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(connectionId)
+          && isOwner(userId)
+          && isValidConnection(incoming(), userId, connectionId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(connectionId)
+          && isOwner(userId)
+          && isValidConnection(incoming(), userId, connectionId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'provider', 'label', 'baseUrl', 'secretKey', 'notes', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidId(connectionId) && isOwner(userId);
+      }
+
+      // Execution runs subcollection (immutable logs once written)
+      match /runs/{runId} {
+        allow get: if isValidId(userId) && isValidId(runId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(runId)
+          && isOwner(userId)
+          && isValidExecutionRun(incoming(), userId, runId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(runId) && isOwner(userId);
+      }
+    }
+  }
+}

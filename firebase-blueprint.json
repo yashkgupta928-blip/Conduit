@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Cloud workspace profile, plan tier, and monthly execution quota counter for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "planTier": {
+          "type": "string",
+          "enum": ["free", "pro"]
+        },
+        "runsThisMonth": {
+          "type": "number"
+        },
+        "monthKey": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}$",
+          "maxLength": 7
+        },
+        "createdAt": {
+          "type": "object",
+          "description": "Server timestamp when the workspace profile was created."
+        },
+        "updatedAt": {
+          "type": "object",
+          "description": "Server timestamp when the workspace profile was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "planTier", "runsThisMonth", "monthKey", "createdAt", "updatedAt"]
+    },
+    "Workflow": {
+      "title": "Workflow",
+      "description": "A multi-step automation workflow graph with nodes, directed success/error edges, and sample trigger payload.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "nodes": {
+          "type": "array",
+          "description": "Bounded list of workflow nodes (max 25)."
+        },
+        "edges": {
+          "type": "array",
+          "description": "Bounded list of directed connector edges (max 60)."
+        },
+        "samplePayload": {
+          "type": "object",
+          "description": "Sample JSON payload used when testing the trigger."
+        },
+        "createdAt": {
+          "type": "object",
+          "description": "Server timestamp when the workflow was created."
+        },
+        "updatedAt": {
+          "type": "object",
+          "description": "Server timestamp when the workflow was last updated."
+        }
+      },
+      "required": ["id", "ownerId", "name", "description", "nodes", "edges", "samplePayload", "createdAt", "updatedAt"]
+    },
+    "Connection": {
+      "title": "Connection",
+      "description": "Reusable external app credential profile scoped strictly to its owner.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["http", "github", "notion", "linear", "slack", "discord", "email"]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "baseUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "secretKey": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "object",
+          "description": "Server timestamp when the connection was created."
+        },
+        "updatedAt": {
+          "type": "object",
+          "description": "Server timestamp when the connection was last updated."
+        }
+      },
+      "required": ["id", "ownerId", "provider", "label", "baseUrl", "secretKey", "notes", "createdAt", "updatedAt"]
+    },
+    "ExecutionRun": {
+      "title": "ExecutionRun",
+      "description": "Recorded execution run with step-level statuses, durations, retries, and previews.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workflowName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "status": {
+          "type": "string",
+          "enum": ["running", "succeeded", "partial", "failed"]
+        },
+        "triggerMode": {
+          "type": "string",
+          "enum": ["manual", "sample_webhook", "ai_test"]
+        },
+        "durationMs": {
+          "type": "number"
+        },
+        "stepCount": {
+          "type": "number"
+        },
+        "failedStepCount": {
+          "type": "number"
+        },
+        "steps": {
+          "type": "array",
+          "description": "Bounded list of step execution records (max 30)."
+        },
+        "createdAt": {
+          "type": "object",
+          "description": "Server timestamp when the run was recorded."
+        }
+      },
+      "required": ["id", "ownerId", "workflowId", "workflowName", "status", "triggerMode", "durationMs", "stepCount", "failedStepCount", "steps", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private workspace profile and plan usage counter strictly owned by userId."
+    },
+    "/users/{userId}/workflows/{workflowId}": {
+      "schema": { "$ref": "#/entities/Workflow" },
+      "description": "User-owned multi-step automation workflows."
+    },
+    "/users/{userId}/connections/{connectionId}": {
+      "schema": { "$ref": "#/entities/Connection" },
+      "description": "User-owned third-party API connection profiles."
+    },
+    "/users/{userId}/runs/{runId}": {
+      "schema": { "$ref": "#/entities/ExecutionRun" },
+      "description": "Immutable execution log records for user-owned workflows."
+    }
+  }
+}
